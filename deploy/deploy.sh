@@ -83,6 +83,7 @@ deploy_game() {
 check_client_url() {
 	local want="https://$DOMAIN" f got
 	for f in "$GAME_REPO/project.godot" "$GAME_REPO/launcher/project.godot"; do
+		[ -f "$f" ] || continue
 		got="$(grep -E '^network/account_url=' "$f" | cut -d'"' -f2 || true)"
 		[ "$got" = "$want" ] || die "$f: account_url = '$got', cần '$want' (sửa [kiem_hiep] network/account_url)"
 	done

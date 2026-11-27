@@ -133,6 +133,7 @@ func main() {
 	mux.HandleFunc("POST /internal/game/arena", wrap(s.handleInternalArena))
 	mux.HandleFunc("POST /internal/game/field", wrap(s.handleInternalField))
 	mux.HandleFunc("POST /internal/game/heartbeat", wrap(s.handleInternalHeartbeat))
+	mux.HandleFunc("POST /internal/game/event-override", wrap(s.handleInternalEventOverride))
 	mux.HandleFunc("GET /internal/game/guilds", wrap(s.handleInternalGuilds))
 	mux.HandleFunc("PUT /internal/game/guilds", wrap(s.handleInternalSaveGuild))
 	mux.HandleFunc("DELETE /internal/game/guilds", wrap(s.handleInternalDeleteGuild))

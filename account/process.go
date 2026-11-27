@@ -3,7 +3,9 @@ package main
 import (
 	"context"
 	"fmt"
+	"log"
 	"net/http"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -99,6 +101,71 @@ func (s *server) gameSettings(ctx context.Context) map[string]float64 {
 	return out
 }
 
+// Lịch sự kiện năm GM đặt: event_id -> {start, end} (unix giây). Lỗi đọc -> rỗng (game dùng lịch gốc).
+func (s *server) eventOverrides(ctx context.Context) map[string]map[string]int64 {
+	out := map[string]map[string]int64{}
+	rows, err := s.db.Query(ctx, `SELECT event_id, start_unix, end_unix FROM event_overrides`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var st, en int64
+		if rows.Scan(&id, &st, &en) == nil {
+			out[id] = map[string]int64{"start": st, "end": en}
+		}
+	}
+	return out
+}
+
+var eventIDPattern = regexp.MustCompile(`^[a-z0-9_]{1,40}$`)
+
+// Một đợt GM đặt dài tối đa 366 ngày (khớp SeasonalEvents.OVERRIDE_MAX_DAYS).
+const eventOverrideMaxSec = 366 * 86400
+
+// POST /internal/game/event-override {event_id, start, end, by} — game server ghi lịch GM (đã kiểm tài khoản GM);
+// start = end = 0 -> xoá (về lịch gốc). Trả lịch mới của mọi sự kiện.
+func (s *server) handleInternalEventOverride(w http.ResponseWriter, r *http.Request) error {
+	if err := s.requireService(r); err != nil {
+		return err
+	}
+	var req struct {
+		EventID string `json:"event_id"`
+		Start   int64  `json:"start"`
+		End     int64  `json:"end"`
+		By      string `json:"by"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		return err
+	}
+	if !eventIDPattern.MatchString(req.EventID) {
+		return errBadRequest
+	}
+	ctx := r.Context()
+	by := req.By
+	if len(by) > 64 {
+		by = by[:64]
+	}
+	if req.Start == 0 && req.End == 0 {
+		if _, err := s.db.Exec(ctx, `DELETE FROM event_overrides WHERE event_id=$1`, req.EventID); err != nil {
+			return err
+		}
+		log.Printf("lịch sự kiện %s: về mặc định (GM %s)", req.EventID, by)
+	} else {
+		if req.Start <= 0 || req.End <= req.Start || req.End-req.Start > eventOverrideMaxSec {
+			return errBadRequest
+		}
+		if _, err := s.db.Exec(ctx, `INSERT INTO event_overrides(event_id, start_unix, end_unix, updated_by, updated_at)
+			VALUES ($1,$2,$3,$4,now()) ON CONFLICT (event_id) DO UPDATE SET start_unix=$2, end_unix=$3, updated_by=$4, updated_at=now()`,
+			req.EventID, req.Start, req.End, by); err != nil {
+			return err
+		}
+		log.Printf("lịch sự kiện %s: %d..%d (GM %s)", req.EventID, req.Start, req.End, by)
+	}
+	return writeJSON(w, http.StatusOK, map[string]any{"ok": true, "event_overrides": s.eventOverrides(ctx)})
+}
+
 // POST /internal/game/heartbeat — 1 game server báo trạng thái; trả lệnh đang chờ (nếu có) + thông số game.
 func (s *server) handleInternalHeartbeat(w http.ResponseWriter, r *http.Request) error {
 	if err := s.requireService(r); err != nil {
@@ -121,7 +188,7 @@ func (s *server) handleInternalHeartbeat(w http.ResponseWriter, r *http.Request)
 		has = false
 	}
 	procs.Unlock()
-	resp := map[string]any{"ok": true, "settings": s.gameSettings(r.Context())}
+	resp := map[string]any{"ok": true, "settings": s.gameSettings(r.Context()), "event_overrides": s.eventOverrides(r.Context())}
 	if has {
 		resp["command"] = cmd
 	}
