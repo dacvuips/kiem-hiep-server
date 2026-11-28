@@ -9,6 +9,7 @@
 #   bash deploy/deploy.sh game               (cần repo game ở GAME_REPO) build gói + image game server, bật lại
 #   bash deploy/deploy.sh redeploy account=<TAG> game=<TAG>   quay về bản image cũ (ghi 1 hoặc cả 2)
 #   bash deploy/deploy.sh client             đẩy bản game cho launcher (repo game: python tools/build_client_update.py)
+#   bash deploy/deploy.sh download           đẩy trang tải + APK launcher (repo game: tools/build_launcher_apk.py --publish)
 #   bash deploy/deploy.sh status | logs [service]
 #
 # Khóa bí mật chỉ nằm TRÊN VPS (stack.env, secrets/) — script này không đọc, không chép .env của máy dev.
@@ -110,7 +111,23 @@ push_client() {
 	# Chỉ xóa file pck rác cũ không còn nằm trong manifest.json
 	keep="$(grep -oE '"file": "[^"]+"' "$dir/manifest.json" | cut -d'"' -f4 | tr '\n' ' ')"
 	ssh_ "cd '$R/client/files' && for f in *.pck; do case \" $keep \" in *\" \$f \"*) ;; *) rm -f \"\$f\";; esac; done; rm -f *.tmp"
-	echo "   đã lên — người chơi nhận ở lần mở app tiếp theo"
+	echo "   đã lên — launcher mỏng tải ngầm, dùng ở lần mở app sau (--force-update: bắt buộc ngay)"
+}
+
+## Trang tải + APK launcher mỏng (repo game: python tools/build_launcher_apk.py --publish). Chép .tmp rồi đổi tên để
+## người đang tải không nhận file dở. Đẩy cái này TRƯỚC khi phát core đòi APK mới (--min-launcher / settings_hash).
+push_download() {
+	local dir="$GAME_REPO/download" f
+	[ -f "$dir/index.html" ] || die "chưa có $dir/index.html"
+	echo "== Đẩy trang tải + APK"
+	ssh_ "mkdir -p '$R/download'"
+	for f in "$dir"/kiem-hiep-launcher.apk "$dir"/index.html; do
+		[ -f "$f" ] || continue
+		echo "   tải $(basename "$f") ($(du -h "$f" | cut -f1))..."
+		scp_ "$f" "$VPS:$R/download/$(basename "$f").tmp"
+		ssh_ "mv '$R/download/$(basename "$f").tmp' '$R/download/$(basename "$f")'"
+	done
+	echo "   đã lên: https://$DOMAIN/download/"
 }
 
 deploy_web() {
@@ -148,6 +165,7 @@ case "$cmd" in
 	game) deploy_game ;;
 	redeploy) shift; [ $# -ge 1 ] || die "cần account=<TAG> và/hoặc game=<TAG>"; swarm_up "$@" ;;
 	client) push_client ;;
+	download) push_download ;;
 	web) deploy_web ;;
 	config)
 		if [ -f "$repo/../kiem-hiep/build/web/index.html" ]; then
