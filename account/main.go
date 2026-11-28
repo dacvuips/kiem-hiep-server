@@ -140,6 +140,8 @@ func main() {
 	mux.HandleFunc("GET /internal/game/market", wrap(s.handleInternalMarket))
 	mux.HandleFunc("PUT /internal/game/market", wrap(s.handleInternalSaveMarket))
 	mux.HandleFunc("DELETE /internal/game/market", wrap(s.handleInternalDeleteMarket))
+	mux.HandleFunc("GET /internal/game/auction", wrap(s.handleInternalAuction))
+	mux.HandleFunc("POST /internal/game/auction/commit", wrap(s.handleInternalAuctionCommit))
 
 	// Web Admin
 	mux.HandleFunc("POST /admin/api/login", wrap(s.handleAdminLogin))

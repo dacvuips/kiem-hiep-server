@@ -61,8 +61,14 @@ func (s *server) handleInternalJoin(w http.ResponseWriter, r *http.Request) erro
 	s.db.QueryRow(r.Context(), `SELECT muted_until FROM accounts WHERE id=$1`, a.ID).Scan(&muted)
 	var walletXu int64
 	s.db.QueryRow(r.Context(), `SELECT xu FROM wallets WHERE account_id=$1`, a.ID).Scan(&walletXu)
+	// "Thiết bị quen" (giới hạn Đấu Giá 24 giờ): đã từng đăng nhập thành công từ ĐÚNG địa chỉ IP lần đăng nhập gần nhất cách đây > 24 giờ.
+	// Server chỉ biết IP (không có mã thiết bị) nên IP mới = thiết bị mới.
+	trusted := false
+	s.db.QueryRow(r.Context(), `SELECT EXISTS(SELECT 1 FROM login_history h JOIN accounts a ON a.id=h.account_id
+		WHERE h.account_id=$1 AND h.ok AND h.ip=a.last_login_ip AND h.created_at < now() - interval '24 hours')`, a.ID).Scan(&trusted)
 	return writeJSON(w, http.StatusOK, map[string]any{
-		"account":   map[string]any{"id": a.ID, "username": a.Username, "muted_until": muted, "is_gm": s.isGM(a), "xu": walletXu},
+		"account": map[string]any{"id": a.ID, "username": a.Username, "muted_until": muted, "is_gm": s.isGM(a), "xu": walletXu,
+			"trusted_device": trusted},
 		"character": c,
 	})
 }
@@ -175,7 +181,7 @@ func (s *server) handleInternalStatus(w http.ResponseWriter, r *http.Request) er
 		var a accountRow
 		var muted *time.Time
 		if err := rows.Scan(&a.ID, &a.Username, &a.Email, &a.PasswordHash, &a.GoogleSub, &a.Status, &a.BannedUntil, &a.BanReason,
-			&a.PasswordChangedAt, &muted); err != nil {
+			&a.PasswordChangedAt, &a.IsGM, &a.LastLoginAt, &muted); err != nil {
 			return err
 		}
 		banned := a.Status == "banned" && (a.BannedUntil == nil || a.BannedUntil.After(time.Now()))
@@ -211,4 +217,3 @@ func (s *server) pendingGrants(ctx context.Context, characterIDs []int64) (map[s
 	}
 	return out, nil
 }
-

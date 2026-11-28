@@ -348,6 +348,11 @@ func (s *server) handleDeleteCharacter(w http.ResponseWriter, r *http.Request) e
 			return errWrongPassword
 		}
 	}
+	if busy, err := s.characterInAuction(r, id); err != nil {
+		return err
+	} else if busy {
+		return errCharacterInAuction
+	}
 	tag, err := s.db.Exec(r.Context(), `UPDATE characters SET deleted_at=now() WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL`, id, a.ID)
 	if err != nil {
 		return err
