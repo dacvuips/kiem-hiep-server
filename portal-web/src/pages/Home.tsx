@@ -184,13 +184,64 @@ function getPlayWebUrl(): string {
   return 'https://play.jx1lite.site'
 }
 
+/**
+ * Biến lấy base URL cho link tải (APK, IPA, QR code) linh động theo domain trang web hiện tại.
+ * Ví dụ: https://jx1lite.site hoặc https://api.jx1lite.site
+ * Có thể ghi đè qua biến môi trường VITE_DOWNLOAD_BASE_URL nếu cần.
+ */
+function getDownloadBaseUrl(): string {
+  if (import.meta.env.VITE_DOWNLOAD_BASE_URL) {
+    return import.meta.env.VITE_DOWNLOAD_BASE_URL.replace(/\/+$/, '')
+  }
+  if (typeof window !== 'undefined' && window.location) {
+    const { protocol, host, hostname } = window.location
+    if (hostname.startsWith('play.')) {
+      const parts = hostname.split('.')
+      const rootDomain = parts.length > 2 ? parts.slice(-2).join('.') : hostname
+      return `https://api.${rootDomain}`
+    }
+    return `${protocol}//${host}`
+  }
+  return 'https://api.jx1lite.site'
+}
+
 function DownloadSection() {
   const playWebUrl = getPlayWebUrl()
+  const downloadBase = getDownloadBaseUrl()
+
   const platforms: PlatformInfo[] = [
-    { icon: Monitor, name: 'PC (Windows)', req: ['Windows 10/11 64-bit', 'CPU 2 nhân, RAM 4 GB', 'Card đồ hoạ hỗ trợ OpenGL 3.3', 'Dung lượng trống 2 GB'], action: 'Sắp ra mắt' },
-    { icon: Smartphone, name: 'Android', req: ['Android 8.0 trở lên', 'RAM 3 GB trở lên', 'Dung lượng trống 1,5 GB', 'Kết nối Wi‑Fi hoặc 4G'], action: 'Tải APK Launcher (35 MB)', href: 'https://kiem-hiep-api.viettheo.site/download/kiem-hiep-launcher.apk', qrHref: 'https://kiem-hiep-api.viettheo.site/download/', downloadName: 'kiem-hiep-launcher.apk' },
-    { icon: Smartphone, name: 'iOS (iPhone / iPad)', req: ['iOS 13.0 trở lên', 'RAM 3 GB trở lên', 'Dung lượng trống 1,5 GB', 'Cài qua Scarlet, AltStore hoặc TrollStore'], action: 'Tải IPA Launcher (35 MB)', href: 'https://kiem-hiep-api.viettheo.site/download/kiem-hiep-launcher.ipa', qrHref: 'https://kiem-hiep-api.viettheo.site/download/', downloadName: 'kiem-hiep-launcher.ipa' },
-    { icon: Globe, name: 'Chơi trên web', req: ['Chrome, Edge, Safari bản mới', 'Hỗ trợ WebGL 2', 'RAM 4 GB trở lên', 'Không cần cài đặt'], action: 'Chơi ngay trên Web', href: playWebUrl, target: '_blank' },
+    {
+      icon: Monitor,
+      name: 'PC (Windows)',
+      req: ['Windows 10/11 64-bit', 'CPU 2 nhân, RAM 4 GB', 'Card đồ hoạ hỗ trợ OpenGL 3.3', 'Dung lượng trống 2 GB'],
+      action: 'Sắp ra mắt'
+    },
+    {
+      icon: Smartphone,
+      name: 'Android',
+      req: ['Android 8.0 trở lên', 'RAM 3 GB trở lên', 'Dung lượng trống 1,5 GB', 'Kết nối Wi‑Fi hoặc 4G'],
+      action: 'Tải APK Launcher (57 MB)',
+      href: `${downloadBase}/download/kiem-hiep-launcher.apk`,
+      qrHref: `${downloadBase}/download/`,
+      downloadName: 'kiem-hiep-launcher.apk'
+    },
+    {
+      icon: Smartphone,
+      name: 'iOS (iPhone / iPad)',
+      req: ['iOS 13.0 trở lên', 'RAM 3 GB trở lên', 'Dung lượng trống 1,5 GB', 'Cài qua Scarlet, AltStore hoặc TrollStore'],
+      action: 'Tải IPA Launcher (105 MB)',
+      href: `${downloadBase}/download/kiem-hiep-ios.ipa`,
+      qrHref: `${downloadBase}/download/`,
+      downloadName: 'kiem-hiep-ios.ipa'
+    },
+    {
+      icon: Globe,
+      name: 'Chơi trên web',
+      req: ['Chrome, Edge, Safari bản mới', 'Hỗ trợ WebGL 2', 'RAM 4 GB trở lên', 'Không cần cài đặt'],
+      action: 'Chơi ngay trên Web',
+      href: playWebUrl,
+      target: '_blank'
+    },
   ]
 
   return (
@@ -228,7 +279,12 @@ function DownloadSection() {
                     {p.action}
                   </a>
                   {p.qrHref && (
-                    <a href={p.qrHref} className="text-center text-xs text-gold-400/90 underline-offset-4 hover:underline">
+                    <a
+                      href={p.qrHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-center text-xs text-gold-400/90 underline-offset-4 hover:underline"
+                    >
                       📱 Quét mã QR cài đặt nhanh
                     </a>
                   )}
