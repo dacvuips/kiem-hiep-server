@@ -16,7 +16,7 @@ function Hero() {
       <div className="relative mx-auto w-full max-w-4xl px-4 py-20 text-center">
         <p className="animate-rise font-serif text-xs uppercase tracking-[0.5em] text-gold-300/90 sm:text-sm">Giang hồ hiểm ác — anh hùng xuất thiếu niên</p>
         <div className="mt-5 flex justify-center animate-rise [animation-delay:80ms]">
-          <img src="/img/logo.png?v=2" alt="Kiếm Hiệp — JX1 Idle Origin" className="h-28 w-auto max-w-[85%] object-contain drop-shadow-[0_10px_25px_rgba(0,0,0,0.8)] sm:h-36 md:h-44" />
+          <img src="/img/logo.png?v=2" alt="Kiếm Hiệp — JX1 Lite Origin" className="h-28 w-auto max-w-[85%] object-contain drop-shadow-[0_10px_25px_rgba(0,0,0,0.8)] sm:h-36 md:h-44" />
         </div>
         <div className="mx-auto mt-4 flex max-w-md animate-rise items-center gap-3 [animation-delay:140ms]">
           <span className="divider-gold" />
@@ -155,22 +155,50 @@ interface PlatformInfo {
   href?: string
   qrHref?: string
   downloadName?: string
+  target?: string
 }
 
-const PLATFORMS: PlatformInfo[] = [
-  { icon: Monitor, name: 'PC (Windows)', req: ['Windows 10/11 64-bit', 'CPU 2 nhân, RAM 4 GB', 'Card đồ hoạ hỗ trợ OpenGL 3.3', 'Dung lượng trống 2 GB'], action: 'Sắp ra mắt' },
-  { icon: Smartphone, name: 'Android', req: ['Android 8.0 trở lên', 'RAM 3 GB trở lên', 'Dung lượng trống 1,5 GB', 'Kết nối Wi‑Fi hoặc 4G'], action: 'Tải APK Launcher (35 MB)', href: 'https://kiem-hiep-api.viettheo.site/download/kiem-hiep-launcher.apk', qrHref: 'https://kiem-hiep-api.viettheo.site/download/', downloadName: 'kiem-hiep-launcher.apk' },
-  { icon: Smartphone, name: 'iOS (iPhone / iPad)', req: ['iOS 13.0 trở lên', 'RAM 3 GB trở lên', 'Dung lượng trống 1,5 GB', 'Cài qua Scarlet, AltStore hoặc TrollStore'], action: 'Tải IPA Launcher (35 MB)', href: 'https://kiem-hiep-api.viettheo.site/download/kiem-hiep-launcher.ipa', qrHref: 'https://kiem-hiep-api.viettheo.site/download/', downloadName: 'kiem-hiep-launcher.ipa' },
-  { icon: Globe, name: 'Chơi trên web', req: ['Chrome, Edge, Safari bản mới', 'Hỗ trợ WebGL 2', 'RAM 4 GB trở lên', 'Không cần cài đặt'], action: 'Sắp ra mắt' },
-]
+/**
+ * Biến lấy domain chơi web tự động theo domain trang web hiện tại (ví dụ: play.<domain>).
+ * Có thể ghi đè qua biến môi trường VITE_PLAY_WEB_URL nếu cần.
+ */
+function getPlayWebUrl(): string {
+  if (import.meta.env.VITE_PLAY_WEB_URL) {
+    return import.meta.env.VITE_PLAY_WEB_URL
+  }
+  if (typeof window !== 'undefined' && window.location?.hostname) {
+    const host = window.location.hostname
+    if (host === 'localhost' || host === '127.0.0.1') {
+      return `${window.location.protocol}//${host}:8080/web/`
+    }
+    if (/^(\d{1,3}\.){3}\d{1,3}$/.test(host)) {
+      return `${window.location.protocol}//${host}/web/`
+    }
+    if (host.startsWith('play.')) {
+      return `${window.location.protocol}//${host}`
+    }
+    const parts = host.split('.')
+    const rootDomain = parts.length > 2 ? parts.slice(-2).join('.') : host
+    return `https://play.${rootDomain}`
+  }
+  return 'https://play.jx1lite.site'
+}
 
 function DownloadSection() {
+  const playWebUrl = getPlayWebUrl()
+  const platforms: PlatformInfo[] = [
+    { icon: Monitor, name: 'PC (Windows)', req: ['Windows 10/11 64-bit', 'CPU 2 nhân, RAM 4 GB', 'Card đồ hoạ hỗ trợ OpenGL 3.3', 'Dung lượng trống 2 GB'], action: 'Sắp ra mắt' },
+    { icon: Smartphone, name: 'Android', req: ['Android 8.0 trở lên', 'RAM 3 GB trở lên', 'Dung lượng trống 1,5 GB', 'Kết nối Wi‑Fi hoặc 4G'], action: 'Tải APK Launcher (35 MB)', href: 'https://kiem-hiep-api.viettheo.site/download/kiem-hiep-launcher.apk', qrHref: 'https://kiem-hiep-api.viettheo.site/download/', downloadName: 'kiem-hiep-launcher.apk' },
+    { icon: Smartphone, name: 'iOS (iPhone / iPad)', req: ['iOS 13.0 trở lên', 'RAM 3 GB trở lên', 'Dung lượng trống 1,5 GB', 'Cài qua Scarlet, AltStore hoặc TrollStore'], action: 'Tải IPA Launcher (35 MB)', href: 'https://kiem-hiep-api.viettheo.site/download/kiem-hiep-launcher.ipa', qrHref: 'https://kiem-hiep-api.viettheo.site/download/', downloadName: 'kiem-hiep-launcher.ipa' },
+    { icon: Globe, name: 'Chơi trên web', req: ['Chrome, Edge, Safari bản mới', 'Hỗ trợ WebGL 2', 'RAM 4 GB trở lên', 'Không cần cài đặt'], action: 'Chơi ngay trên Web', href: playWebUrl, target: '_blank' },
+  ]
+
   return (
     <section id="tai-game" className="download-bg scroll-mt-16 py-20 sm:py-24">
       <div className="mx-auto max-w-7xl px-4">
         <SectionTitle kicker="Tải game" title="Hướng Dẫn Tải Game" sub="Kiếm Hiệp sẽ có mặt trên PC, Android, iOS và trình duyệt. Dùng chung một tài khoản trên mọi nền tảng." />
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {PLATFORMS.map((p) => (
+          {platforms.map((p) => (
             <div key={p.name} className="frame flex flex-col p-6">
               <div className="flex items-center gap-3">
                 <span className="flex h-12 w-12 items-center justify-center rounded-full border border-gold-500/60 bg-ink-800 text-gold-300 shadow-glow">
@@ -189,8 +217,15 @@ function DownloadSection() {
               </ul>
               {p.href ? (
                 <div className="mt-6 flex flex-col gap-2">
-                  <a href={p.href} download={p.downloadName} className="btn-gold flex w-full items-center justify-center gap-2 py-2.5 font-bold shadow-glow text-sm">
-                    <Download className="h-4 w-4" aria-hidden /> {p.action}
+                  <a
+                    href={p.href}
+                    download={p.downloadName}
+                    target={p.target}
+                    rel={p.target === '_blank' ? 'noopener noreferrer' : undefined}
+                    className="btn-gold flex w-full items-center justify-center gap-2 py-2.5 font-bold shadow-glow text-sm"
+                  >
+                    {p.name === 'Chơi trên web' ? <Globe className="h-4 w-4" aria-hidden /> : <Download className="h-4 w-4" aria-hidden />}
+                    {p.action}
                   </a>
                   {p.qrHref && (
                     <a href={p.qrHref} className="text-center text-xs text-gold-400/90 underline-offset-4 hover:underline">

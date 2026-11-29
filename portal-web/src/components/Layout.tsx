@@ -24,7 +24,7 @@ export function Logo({ compact }: { compact?: boolean }) {
       {!compact && (
         <span className="flex flex-col leading-none">
           <span className="title-gold text-lg sm:text-xl">Kiếm Hiệp</span>
-          <span className="mt-1 hidden text-[10px] uppercase tracking-[0.22em] text-gold-500/80 sm:block">JX1 Idle Origin</span>
+          <span className="mt-1 hidden text-[10px] uppercase tracking-[0.22em] text-gold-500/80 sm:block">JX1 Lite Origin</span>
         </span>
       )}
     </Link>

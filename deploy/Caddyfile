@@ -10,8 +10,8 @@
 	auto_https disable_redirects
 }
 
-# Tên miền riêng cho bản Game Web: play.viettheo.site
-http://play.viettheo.site, play.viettheo.site:80 {
+# Tên miền riêng cho bản Game Web: play.viettheo.site, play.jx1lite.site
+http://play.viettheo.site, play.viettheo.site:80, http://play.jx1lite.site, play.jx1lite.site:80 {
 	header {
 		Cross-Origin-Opener-Policy "same-origin"
 		Cross-Origin-Embedder-Policy "require-corp"
