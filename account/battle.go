@@ -32,7 +32,36 @@ type battleState struct {
 	Port       int    `json:"port"`
 	WSURL      string `json:"ws_url"`
 	Open       bool   `json:"open"` // false = battle server không báo về (tắt / mất kết nối)
-	received   time.Time
+	// Lúc nhận lần báo gần nhất — xuất JSON để bản lưu Redis giữ được (trước đây trường không xuất nên đọc từ Redis
+	// luôn là 0 -> đếm ngược ở game luôn 00:00).
+	ReceivedAt time.Time `json:"received_at"`
+}
+
+// Tống Kim truyền thống: MỖI máy chủ chỉ 1 chiến trường, mọi người chơi vào cùng 1 trận. Battle server đang báo về (chưa quá
+// battleStaleAfter) "giữ chỗ" máy chủ đó; 1 battle server KHÁC (địa chỉ khác — VD tiến trình thử quên tắt) báo cùng server_id bị
+// từ chối, không ghi đè. Trước đây 2 tiến trình thay nhau ghi đè mỗi 3 giây -> người chơi bấm vào lúc khác nhau bị đưa
+// sang 2 trận khác nhau, không gặp nhau.
+func (st battleState) addr() string {
+	return fmt.Sprintf("%s:%d|%s", st.Host, st.Port, st.WSURL)
+}
+
+// Trạng thái chiến trường còn hiệu lực của máy chủ serverID (Redis trước, rồi bộ nhớ).
+func (s *server) currentBattle(r *http.Request, serverID int) (battleState, bool) {
+	var st battleState
+	if s.redis != nil {
+		if val, err := s.redis.Get(r.Context(), fmt.Sprintf("game:battle:%d", serverID)); err == nil && val != "" {
+			if err := json.Unmarshal([]byte(val), &st); err == nil && time.Since(st.ReceivedAt) <= battleStaleAfter {
+				return st, true
+			}
+		}
+	}
+	battleStates.Lock()
+	cached, ok := battleStates.m[serverID]
+	battleStates.Unlock()
+	if ok && time.Since(cached.ReceivedAt) <= battleStaleAfter {
+		return cached, true
+	}
+	return battleState{}, false
 }
 
 var battleStates = struct {
@@ -52,7 +81,11 @@ func (s *server) handleInternalBattle(w http.ResponseWriter, r *http.Request) er
 	if st.ServerID <= 0 {
 		return errBadRequest
 	}
-	st.received = time.Now()
+	if cur, ok := s.currentBattle(r, st.ServerID); ok && cur.addr() != st.addr() {
+		return writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "code": "battle_taken",
+			"message": fmt.Sprintf("Máy chủ %d đã có chiến trường khác (%s) — mỗi máy chủ chỉ 1 chiến trường Tống Kim", st.ServerID, cur.addr())})
+	}
+	st.ReceivedAt = time.Now()
 	battleStates.Lock()
 	battleStates.m[st.ServerID] = st
 	battleStates.Unlock()
@@ -77,35 +110,13 @@ func (s *server) handleBattle(w http.ResponseWriter, r *http.Request) error {
 		return errBadRequest
 	}
 
-	var st battleState
-	var found bool
-
-	// Thử lấy từ Redis trước
-	if s.redis != nil {
-		if val, err := s.redis.Get(r.Context(), fmt.Sprintf("game:battle:%d", serverID)); err == nil && val != "" {
-			if err := json.Unmarshal([]byte(val), &st); err == nil {
-				found = true
-			}
-		}
-	}
-
-	// Fallback sang in-memory
-	if !found {
-		battleStates.Lock()
-		cached, ok := battleStates.m[serverID]
-		battleStates.Unlock()
-		if ok && time.Since(cached.received) <= battleStaleAfter {
-			st = cached
-			found = true
-		}
-	}
-
+	st, found := s.currentBattle(r, serverID)
 	if !found {
 		return writeJSON(w, http.StatusOK, battleState{ServerID: serverID, Open: false})
 	}
 
 	// Trừ phần thời gian đã trôi kể từ lần báo gần nhất để đếm ngược ở game không bị "đứng" giữa 2 lần báo.
-	st.PhaseLeft = max(0, st.PhaseLeft-int(time.Since(st.received).Seconds()))
+	st.PhaseLeft = max(0, st.PhaseLeft-int(time.Since(st.ReceivedAt).Seconds()))
 	st.Open = true
 	return writeJSON(w, http.StatusOK, st)
 }
