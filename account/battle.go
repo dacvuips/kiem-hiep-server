@@ -35,6 +35,11 @@ type battleState struct {
 	// Lúc nhận lần báo gần nhất — xuất JSON để bản lưu Redis giữ được (trước đây trường không xuất nên đọc từ Redis
 	// luôn là 0 -> đếm ngược ở game luôn 00:00).
 	ReceivedAt time.Time `json:"received_at"`
+	// character_id -> phe ("song" | "jin") của mọi người đã báo danh trận đang diễn ra, kể cả người đã thoát ra (phiên giữ tới
+	// khi mở trận mới). Chỉ battle server gửi lên; GET /v1/battle KHÔNG trả cả bảng, chỉ trả my_side của nhân vật hỏi.
+	Members map[string]string `json:"members,omitempty"`
+	// Phe của nhân vật hỏi (?character_id=) nếu đã có phiên trong trận này -> game hiện "Vào lại phe X".
+	MySide string `json:"my_side,omitempty"`
 }
 
 // Tống Kim truyền thống: MỖI máy chủ chỉ 1 chiến trường, mọi người chơi vào cùng 1 trận. Battle server đang báo về (chưa quá
@@ -102,7 +107,8 @@ func (s *server) handleInternalBattle(w http.ResponseWriter, r *http.Request) er
 
 // GET /v1/battle?server_id=N
 func (s *server) handleBattle(w http.ResponseWriter, r *http.Request) error {
-	if _, err := s.requireAccount(r); err != nil {
+	acc, err := s.requireAccount(r)
+	if err != nil {
 		return err
 	}
 	serverID, err := strconv.Atoi(r.URL.Query().Get("server_id"))
@@ -118,5 +124,20 @@ func (s *server) handleBattle(w http.ResponseWriter, r *http.Request) error {
 	// Trừ phần thời gian đã trôi kể từ lần báo gần nhất để đếm ngược ở game không bị "đứng" giữa 2 lần báo.
 	st.PhaseLeft = max(0, st.PhaseLeft-int(time.Since(st.ReceivedAt).Seconds()))
 	st.Open = true
+	if cid := r.URL.Query().Get("character_id"); cid != "" && st.Members[cid] != "" && s.ownsCharacter(r, acc.ID, cid) {
+		st.MySide = st.Members[cid]
+	}
+	st.Members = nil
 	return writeJSON(w, http.StatusOK, st)
+}
+
+// Nhân vật characterID (chuỗi số) thuộc tài khoản accountID — chỉ trả phe trong trận cho đúng chủ nhân vật.
+func (s *server) ownsCharacter(r *http.Request, accountID int64, characterID string) bool {
+	id, err := strconv.ParseInt(characterID, 10, 64)
+	if err != nil || s.db == nil {
+		return false
+	}
+	var one int
+	err = s.db.QueryRow(r.Context(), `SELECT 1 FROM characters WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL`, id, accountID).Scan(&one)
+	return err == nil
 }
