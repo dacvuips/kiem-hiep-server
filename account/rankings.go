@@ -26,6 +26,7 @@ type rankingEntry struct {
 	Gender   int    `json:"gender"`
 	Money    int64  `json:"money"`
 	PkPoints int    `json:"pk_points,omitempty"`
+	Points   int64  `json:"points,omitempty"` // điểm Tống Kim trong tuần (bảng vô song mãnh tướng)
 }
 
 type rankingBoard struct {
@@ -36,6 +37,9 @@ type rankingBoard struct {
 	PK         []rankingEntry            `json:"pk"`
 	SectLevel  map[string][]rankingEntry `json:"sect_level"`
 	SectMoney  map[string][]rankingEntry `json:"sect_money"`
+	// Vô song mãnh tướng: điểm Tống Kim tuần này / tuần trước (top 10, không lộ character_id).
+	SongjinWeek []rankingEntry `json:"songjin_week"`
+	SongjinLast []rankingEntry `json:"songjin_last"`
 	TTLSeconds int                       `json:"ttl_seconds"`
 }
 
@@ -145,6 +149,12 @@ func (s *server) handleRankings(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
+	this, last, err := s.songjinBoards(ctx, serverID, b.UpdatedAt)
+	if err != nil {
+		return err
+	}
+	b.SongjinWeek, b.SongjinLast = songjinEntries(this), songjinEntries(last)
+
 	rankingCache.boards[serverID] = b
 
 	// Lưu kết quả vào Redis
@@ -155,4 +165,12 @@ func (s *server) handleRankings(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	return writeJSON(w, http.StatusOK, b)
+}
+
+func songjinEntries(list []songjinTopEntry) []rankingEntry {
+	out := make([]rankingEntry, 0, len(list))
+	for i, e := range list {
+		out = append(out, rankingEntry{Rank: i + 1, Name: e.Name, Level: e.Level, SectID: e.SectID, Gender: e.Gender, Points: e.Points})
+	}
+	return out
 }

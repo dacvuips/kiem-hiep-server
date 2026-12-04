@@ -136,6 +136,7 @@ func main() {
 	mux.HandleFunc("POST /internal/game/event-override", wrap(s.handleInternalEventOverride))
 	mux.HandleFunc("GET /internal/game/guilds", wrap(s.handleInternalGuilds))
 	mux.HandleFunc("PUT /internal/game/guilds", wrap(s.handleInternalSaveGuild))
+	mux.HandleFunc("GET /internal/game/songjin_top", wrap(s.handleInternalSongjinTop))
 	mux.HandleFunc("DELETE /internal/game/guilds", wrap(s.handleInternalDeleteGuild))
 	mux.HandleFunc("GET /internal/game/market", wrap(s.handleInternalMarket))
 	mux.HandleFunc("PUT /internal/game/market", wrap(s.handleInternalSaveMarket))

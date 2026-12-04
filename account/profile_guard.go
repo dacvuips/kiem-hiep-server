@@ -67,7 +67,8 @@ func guardClientSave(oldRaw json.RawMessage, incoming map[string]any) map[string
 	// Hảo hữu + điểm PK + điểm tích lũy Tống Kim chỉ game server đổi: bản cũ chưa có thì game cũng không được tự thêm.
 	clientPoints := num(incoming["songjin_points"])   // điểm Tống Kim game gửi — chỉ nhận khi mua thuốc Tống Kim (bên dưới)
 	// Ủy thác (UyThac trong game): mốc giờ + quỹ giờ + báo cáo chỉ game server ghi — game sửa mốc lùi = EXP ủy thác ảo.
-	for _, k := range []string{"uy_thac_seen", "uy_thac_report", "uy_thac_bank"} {
+	// songjin_week: bộ đếm tuần Quân Nhu Quan (điểm tuần cho bảng vô song mãnh tướng, EXP đã đổi, đã nhận thưởng) — chỉ game server.
+	for _, k := range []string{"uy_thac_seen", "uy_thac_report", "uy_thac_bank", "songjin_week"} {
 		if v, ok := old[k]; ok {
 			incoming[k] = v
 		} else {
