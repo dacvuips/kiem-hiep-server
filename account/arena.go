@@ -20,7 +20,7 @@ type arenaMember struct {
 	Cid      int    `json:"cid"`
 	Name     string `json:"name"`
 	Level    int    `json:"level"`
-	SectID   int    `json:"sect_id"`
+	SectID   string `json:"sect_id"` // mã phái của game ("hoa_son"...), không phải số
 	SectName string `json:"sect_name"`
 	Ready    bool   `json:"ready"`
 	IsHost   bool   `json:"is_host"`
@@ -53,7 +53,9 @@ type arenaState struct {
 	WSURL    string      `json:"ws_url"`
 	Open     bool        `json:"open"`
 	Rooms    []arenaRoom `json:"rooms"`
-	received time.Time
+	// Mốc nhận (ms) — lưu kèm vào Redis để tính lại "left" khi đọc ra (received không xuất JSON).
+	ReceivedMs int64 `json:"received_ms,omitempty"`
+	received   time.Time
 }
 
 var arenaStates = struct {
@@ -79,6 +81,7 @@ func (s *server) handleInternalArena(w http.ResponseWriter, r *http.Request) err
 		st.Rooms = []arenaRoom{}
 	}
 	st.received = time.Now()
+	st.ReceivedMs = st.received.UnixMilli()
 	arenaStates.Lock()
 	arenaStates.m[st.ServerID] = st
 	arenaStates.Unlock()
@@ -110,6 +113,7 @@ func (s *server) handleArena(w http.ResponseWriter, r *http.Request) error {
 	if s.redis != nil {
 		if val, err := s.redis.Get(r.Context(), fmt.Sprintf("game:arena:%d", serverID)); err == nil && val != "" {
 			if err := json.Unmarshal([]byte(val), &st); err == nil {
+				st.received = time.UnixMilli(st.ReceivedMs)
 				found = true
 			}
 		}
