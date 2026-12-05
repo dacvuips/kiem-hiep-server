@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"fmt"
 	"time"
 )
 
@@ -31,22 +30,13 @@ func guardClientSave(oldRaw json.RawMessage, incoming map[string]any) map[string
 			incoming[k] = v
 		}
 	}
-	if lv := num(incoming["level"]); lv > 0 {
-		incoming["level"] = min(200, lv)
-	} else if v, ok := old["level"]; ok {
-		incoming["level"] = min(200, num(v))
-	}
-	if exp, ok := incoming["exp"]; ok {
-		if num(incoming["level"]) >= 200 {
-			incoming["exp"] = 0
+	// Cấp + EXP chỉ game server đổi (đánh quái trong map, Ủy thác): lưu HTTP ngoài map giữ nguyên bản đã lưu.
+	// GM muốn thử cấp thì tài khoản GM đã bỏ qua guard ở handleSaveCharacter.
+	for _, k := range []string{"level", "exp"} {
+		if v, ok := old[k]; ok {
+			incoming[k] = v
 		} else {
-			incoming["exp"] = exp
-		}
-	} else if v, ok := old["exp"]; ok {
-		if num(incoming["level"]) >= 200 {
-			incoming["exp"] = 0
-		} else {
-			incoming["exp"] = v
+			delete(incoming, k)
 		}
 	}
 	// Đã bỏ phe Tống / Kim cố định của nhân vật (phe chỉ chọn trong trận Chiến trường Tống Kim).
@@ -75,7 +65,8 @@ func guardClientSave(oldRaw json.RawMessage, incoming map[string]any) map[string
 			delete(incoming, k)
 		}
 	}
-	for _, k := range []string{"friends", "pk_value", "songjin_points"} {
+	// test_attribs = chỉ số cộng thêm của nút TEST (bản debug): game gửi gì cũng giữ bản đã lưu.
+	for _, k := range []string{"friends", "pk_value", "songjin_points", "test_attribs"} {
 		if v, ok := old[k]; ok {
 			incoming[k] = v
 		} else {
@@ -125,12 +116,15 @@ func guardClientSave(oldRaw json.RawMessage, incoming map[string]any) map[string
 	if x := num(incoming["xu"]); x < 0 || x > num(old["xu"]) {
 		incoming["xu"] = old["xu"]
 	}
-	// Điểm (giữ nguyên điểm đã cộng/nhận từ test)
+	// Điểm: phân phối lại được, tổng (4 chỉ số + điểm tiềm năng) không tăng; tổng (cấp skill + điểm kỹ năng) không tăng.
 	stats := []string{"strength", "dexterity", "vitality", "energy", "potential_points"}
-	if anyNegative(incoming, stats) {
+	if sumOf(incoming, stats) > sumOf(old, stats) || anyNegative(incoming, stats) {
 		for _, k := range stats {
 			incoming[k] = old[k]
 		}
+	}
+	if skillTotal(incoming) > skillTotal(old) {
+		incoming["skill_levels"], incoming["skill_points"] = old["skill_levels"], old["skill_points"]
 	}
 	// Đồ
 	known := map[string]map[string]any{}
@@ -158,19 +152,13 @@ func guardClientSave(oldRaw json.RawMessage, incoming map[string]any) map[string
 		if !ok {
 			return nil
 		}
+		// Chỉ món đã có trong bản đã lưu (theo uid). Món lạ / không uid / trùng uid: bỏ — trừ thuốc mới mua (xử lý ở dưới).
 		uid, _ := m["uid"].(string)
-		if uid == "" {
-			uid = fmt.Sprintf("it_%d_%d", time.Now().UnixNano(), len(seen))
-			m["uid"] = uid
-		}
-		if seen[uid] {
+		base, okKnown := known[uid]
+		if uid == "" || !okKnown || seen[uid] {
 			return nil
 		}
 		seen[uid] = true
-		base, okKnown := known[uid]
-		if !okKnown {
-			return m
-		}
 		out := map[string]any{}
 		for k, v := range base {
 			out[k] = v
