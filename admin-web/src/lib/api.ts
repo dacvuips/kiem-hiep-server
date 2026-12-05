@@ -196,6 +196,20 @@ export interface AccountDetail {
   logins: LoginRow[]
   sessions: SessionRow[]
   audit: AuditItem[]
+  gm_logs: GmLogItem[]
+}
+
+/** Nhật ký GM trong game thao tác lên tài khoản (xoá / tháo đồ, trừ tiền) — bảng account_gm_logs, chỉ thêm. */
+export interface GmLogItem {
+  id: number
+  character_id: number
+  character_name: string
+  action: 'money_take' | 'item_delete' | 'item_unequip' | string
+  reason: string
+  gm: string
+  gm_account_id: number
+  detail: Record<string, unknown>
+  created_at: string
 }
 
 // ---- nạp thẻ / ví Xu

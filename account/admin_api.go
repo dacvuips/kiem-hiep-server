@@ -306,7 +306,12 @@ func (s *server) handleAdminAccount(w http.ResponseWriter, r *http.Request) erro
 	if err != nil {
 		return err
 	}
-	return writeJSON(w, http.StatusOK, map[string]any{"account": acc, "characters": chars, "logins": logins, "sessions": sessions, "audit": audit})
+	gmLogs, err := s.gmLogs(r.Context(), id, 200)
+	if err != nil {
+		return err
+	}
+	return writeJSON(w, http.StatusOK, map[string]any{"account": acc, "characters": chars, "logins": logins, "sessions": sessions, "audit": audit,
+		"gm_logs": gmLogs})
 }
 
 // POST /admin/api/accounts/{id}/{action}

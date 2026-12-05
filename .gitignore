@@ -9,3 +9,6 @@ node_modules/
 dist/
 *.tsbuildinfo
 admin-web/e2e/shots/
+
+# File chạy build tay trong account/
+account/account

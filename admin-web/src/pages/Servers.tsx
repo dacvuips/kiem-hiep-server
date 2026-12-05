@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Pencil, Plus, Server } from 'lucide-react'
-import { api, type ServerStat } from '../lib/api'
+import { api, type ProcessInfo, type ServerStat } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { fmtDateTime, fmtNum, REGION_LABEL, SERVER_STATUS } from '../lib/format'
 import { Badge, Button, Dialog, Empty, ErrorBox, Field, Loading, PageHeader, useToast } from '../components/ui'
@@ -14,8 +14,21 @@ const blank: Form = { id: 0, name: '', region: 'north', status: 'normal', is_new
 export default function ServersPage() {
   const { can } = useAuth()
   const q = useQuery({ queryKey: ['servers'], queryFn: () => api.get<{ items: ServerStat[] }>('/servers') })
+  const pq = useQuery({
+    queryKey: ['processes'],
+    queryFn: () => api.get<{ items: ProcessInfo[] }>('/processes'),
+    refetchInterval: 5000,
+  })
   const [edit, setEdit] = useState<{ form: Form; isNew: boolean } | null>(null)
   const canEdit = can('servers.write')
+
+  const onlineByServer = new Map<number, number>()
+  let hasProc = false
+  for (const p of pq.data?.items ?? []) {
+    if (!p.alive) continue
+    hasProc = true
+    onlineByServer.set(p.server_id, (onlineByServer.get(p.server_id) ?? 0) + p.online)
+  }
 
   return (
     <>
@@ -51,6 +64,7 @@ export default function ServersPage() {
                     <th className="th">Trạng thái</th>
                     <th className="th hidden sm:table-cell">Khu vực</th>
                     <th className="th hidden md:table-cell">Địa chỉ</th>
+                    <th className="th">Online</th>
                     <th className="th">Nhân vật</th>
                     <th className="th hidden lg:table-cell">Mở ngày</th>
                     {canEdit && <th className="th w-10" />}
@@ -73,6 +87,9 @@ export default function ServersPage() {
                         <td className="td hidden font-mono text-xs md:table-cell">
                           <div>{s.host}:{s.port}</div>
                           <div className="text-muted">{s.ws_url}</div>
+                        </td>
+                        <td className="td tabular font-medium">
+                          {hasProc ? fmtNum(onlineByServer.get(s.id) ?? 0) : '—'}
                         </td>
                         <td className="td tabular">{fmtNum(s.characters)}</td>
                         <td className="td hidden text-muted lg:table-cell">{fmtDateTime(s.opened_at)}</td>

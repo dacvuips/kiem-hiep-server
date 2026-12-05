@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   ArrowLeft, Ban, Copy, KeyRound, LogOut, Mail, MessageSquareOff, Pencil, RotateCcw, ShieldCheck, Unlock, Volume2,
 } from 'lucide-react'
-import { api, type AccountDetail } from '../lib/api'
+import { api, type AccountDetail, type GmLogItem } from '../lib/api'
 import { useAuth } from '../lib/auth'
 import { actionLabel, deviceLabel, fmtAgo, fmtDateTime, isFuture, SECT_LABEL } from '../lib/format'
 import { AccountStatus } from '../components/AccountsTable'
@@ -30,7 +30,7 @@ const MUTE_HOURS = [
   { v: 1, l: '1 giờ' }, { v: 6, l: '6 giờ' }, { v: 24, l: '1 ngày' }, { v: 72, l: '3 ngày' }, { v: 168, l: '7 ngày' }, { v: 720, l: '30 ngày' },
 ]
 
-type TabKey = 'characters' | 'logins' | 'sessions' | 'audit'
+type TabKey = 'characters' | 'logins' | 'sessions' | 'audit' | 'gm'
 
 export default function AccountDetailPage() {
   const { id } = useParams()
@@ -104,6 +104,7 @@ export default function AccountDetailPage() {
                 { value: 'logins', label: 'Đăng nhập', count: d.logins.length },
                 { value: 'sessions', label: 'Phiên', count: d.sessions.length },
                 { value: 'audit', label: 'Nhật ký xử lý', count: d.audit.length },
+                { value: 'gm', label: 'Nhật ký GM', count: (d.gm_logs ?? []).length },
               ]}
             />
           </div>
@@ -132,6 +133,19 @@ export default function AccountDetailPage() {
               empty="Chưa có thao tác admin nào"
               head={['Thời gian', 'Thao tác', 'Admin', 'Lý do']}
               rows={d.audit.map((x) => [fmtDateTime(x.created_at), actionLabel(x.action), x.admin || 'Hệ thống', <span className="text-muted">{x.reason || '—'}</span>])}
+            />
+          )}
+          {tab === 'gm' && (
+            <SimpleTable
+              empty="GM chưa thao tác gì lên tài khoản này"
+              head={['Thời gian', 'Nhân vật', 'Thao tác', 'GM', 'Lý do']}
+              rows={(d.gm_logs ?? []).map((x) => [
+                fmtDateTime(x.created_at),
+                <span>{x.character_name} <span className="text-muted tabular">#{x.character_id}</span></span>,
+                gmLogText(x),
+                x.gm || '—',
+                <span className="text-muted">{x.reason || '—'}</span>,
+              ])}
             />
           )}
         </div>
@@ -347,4 +361,22 @@ function ActionDialog({ action, accountId, email, onClose, onTempPassword }: {
       </div>
     </Dialog>
   )
+}
+
+const WHERE_LABEL: Record<string, string> = { bag: 'hành trang', storage: 'rương', equip: 'đang mặc' }
+
+/** Dòng mô tả 1 thao tác GM trong game (bảng account_gm_logs). */
+function gmLogText(x: GmLogItem): string {
+  const d = x.detail ?? {}
+  const n = (v: unknown) => Number(v ?? 0).toLocaleString('vi-VN')
+  switch (x.action) {
+    case 'money_take':
+      return `Trừ ${n(d.amount)} ${String(d.field_name ?? d.field ?? '')} (trước: ${n(d.before)})`
+    case 'item_delete':
+      return `Xoá ${String(d.item_name ?? '?')} (${WHERE_LABEL[String(d.where)] ?? String(d.where ?? '')})`
+    case 'item_unequip':
+      return `Tháo ${String(d.item_name ?? '?')} vào hành trang`
+    default:
+      return x.action
+  }
 }

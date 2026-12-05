@@ -10,6 +10,20 @@ import { Badge, Button, Card, Dialog, Empty, ErrorBox, Field, Loading, ReasonFie
 // Mọi thao tác ghi đều cần quyền (vai trò super + 2FA) và lý do — server tài khoản kiểm lại, ghi nhật ký.
 
 const KIND_LABEL: Record<string, string> = { world: 'Thế giới', battle: 'Tống Kim', arena: 'Đấu trường', field: 'Train chung' }
+// Ngân sách mỗi tick ở 18 tick/giây = 1000 / 18 ≈ 55.6 ms.
+const TICK_BUDGET_MS = 55.6
+
+function tickLoad(p: ProcessInfo): { pct: number; label: string; tone: 'ok' | 'warn' | 'danger'; bar: string } {
+  if (!p.alive) return { pct: 0, label: 'Mất tín hiệu', tone: 'danger', bar: 'bg-danger' }
+  const pct = Math.min(100, Math.round((p.tick_avg_ms / TICK_BUDGET_MS) * 100))
+  if (p.tick_avg_ms >= 45 || p.tick_max_ms > TICK_BUDGET_MS) {
+    return { pct, label: 'Quá tải', tone: 'danger', bar: 'bg-danger' }
+  }
+  if (p.tick_avg_ms >= 25) {
+    return { pct, label: 'Tải cao', tone: 'warn', bar: 'bg-warn' }
+  }
+  return { pct, label: 'Khỏe', tone: 'ok', bar: 'bg-ok' }
+}
 
 function fmtUptime(sec: number): string {
   const d = Math.floor(sec / 86400)
@@ -32,12 +46,25 @@ export function ProcessPanel() {
   })
   const [restart, setRestart] = useState<ProcessInfo | null>(null)
   const canControl = can('servers.control')
+  const items = q.data?.items ?? []
+  const totalOnline = items.reduce((s, p) => s + (p.alive ? p.online : 0), 0)
+  const healthyCount = items.filter((p) => p.alive && p.tick_avg_ms < 45 && p.tick_max_ms <= TICK_BUDGET_MS).length
 
   return (
     <Card
       className="mt-6"
       title={<span className="flex items-center gap-2"><Activity className="h-4 w-4" /> Tiến trình game server</span>}
-      action={<span className="text-xs text-muted">tự làm mới mỗi 5 giây</span>}
+      action={
+        <div className="flex flex-wrap items-center gap-3 text-xs text-muted">
+          {items.length > 0 && (
+            <>
+              <span>Online: <strong className="text-fg tabular">{fmtNum(totalOnline)}</strong></span>
+              <span>Sức khỏe: <strong className={healthyCount === items.length ? 'text-ok' : 'text-warn'}>{healthyCount}/{items.length} khỏe</strong></span>
+            </>
+          )}
+          <span>tự làm mới mỗi 5 giây</span>
+        </div>
+      }
       bodyClass="p-0"
     >
       {q.isLoading ? (
@@ -55,6 +82,7 @@ export function ProcessPanel() {
                 <th className="th">Trạng thái</th>
                 <th className="th">Người</th>
                 <th className="th hidden sm:table-cell">Phòng</th>
+                <th className="th hidden md:table-cell">Chịu tải (ngân sách 55.6ms)</th>
                 <th className="th hidden md:table-cell">Tick (tb / max)</th>
                 <th className="th hidden lg:table-cell">Gửi đi</th>
                 <th className="th hidden lg:table-cell">Bản code</th>
@@ -64,7 +92,7 @@ export function ProcessPanel() {
             </thead>
             <tbody className="divide-y divide-line">
               {q.data!.items.map((p) => {
-                const slow = p.tick_avg_ms > 25
+                const load = tickLoad(p)
                 return (
                   <tr key={p.key} className="hover:bg-subtle/60">
                     <td className="td">
@@ -84,9 +112,18 @@ export function ProcessPanel() {
                     </td>
                     <td className="td tabular">{fmtNum(p.online)}</td>
                     <td className="td hidden tabular sm:table-cell">{p.kind === 'field' || p.kind === 'arena' ? fmtNum(p.rooms) : '—'}</td>
+                    <td className="td hidden md:table-cell">
+                      <div className="flex items-center gap-2">
+                        <div className="h-1.5 w-16 overflow-hidden rounded-full bg-subtle">
+                          <div className={`h-full ${load.bar}`} style={{ width: `${load.pct}%` }} />
+                        </div>
+                        <span className="tabular text-xs">{load.pct}%</span>
+                        <Badge tone={load.tone}>{load.label}</Badge>
+                      </div>
+                    </td>
                     <td className="td hidden tabular md:table-cell">
-                      <span className={slow ? 'text-warn' : ''}>{p.tick_avg_ms.toFixed(1)}</span>
-                      <span className="text-muted"> / {p.tick_max_ms.toFixed(0)} ms</span>
+                      <span className={p.tick_avg_ms >= 25 ? 'text-warn' : ''}>{p.tick_avg_ms.toFixed(1)}</span>
+                      <span className={p.tick_max_ms > TICK_BUDGET_MS ? 'text-danger' : 'text-muted'}> / {p.tick_max_ms.toFixed(0)} ms</span>
                     </td>
                     <td className="td hidden tabular lg:table-cell">{p.send_kbs.toFixed(0)} KB/s</td>
                     <td className="td hidden font-mono text-xs lg:table-cell" title={p.build?.built_at ?? ''}>{buildLabel(p.build)}</td>

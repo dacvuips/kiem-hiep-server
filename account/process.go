@@ -166,6 +166,51 @@ func (s *server) handleInternalEventOverride(w http.ResponseWriter, r *http.Requ
 	return writeJSON(w, http.StatusOK, map[string]any{"ok": true, "event_overrides": s.eventOverrides(ctx)})
 }
 
+// Trời trong game GM chỉnh (bảng world_env). Lỗi đọc / chưa có dòng -> mặc định (bật, ngẫu nhiên, không lệch).
+func (s *server) worldEnv(ctx context.Context) map[string]any {
+	enabled, weather, shift := true, int64(-1), int64(0)
+	_ = s.db.QueryRow(ctx, `SELECT enabled, weather, shift_sec FROM world_env WHERE id=1`).Scan(&enabled, &weather, &shift)
+	return map[string]any{"enabled": enabled, "weather": weather, "shift": shift}
+}
+
+// Chu kỳ ngày trong game: 4 tiếng (WorldClock.CYCLE_SEC).
+const worldCycleSec = 4 * 3600
+
+// Hiệu ứng lớn nhất (WorldClock.Weather: 0 Xuân .. 4 Sương mù, 5 Mưa nhỏ, 6 Mưa sấm chớp, 7 Trời quang).
+const worldWeatherMax = 7
+
+// POST /internal/game/world-env {enabled, weather, shift, by} — game server ghi cấu hình trời của GM (đã kiểm tài khoản GM).
+// Trả cấu hình mới.
+func (s *server) handleInternalWorldEnv(w http.ResponseWriter, r *http.Request) error {
+	if err := s.requireService(r); err != nil {
+		return err
+	}
+	var req struct {
+		Enabled bool   `json:"enabled"`
+		Weather int64  `json:"weather"`
+		Shift   int64  `json:"shift"`
+		By      string `json:"by"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		return err
+	}
+	if req.Weather < -1 || req.Weather > worldWeatherMax || req.Shift < 0 || req.Shift >= worldCycleSec {
+		return errBadRequest
+	}
+	by := req.By
+	if len(by) > 64 {
+		by = by[:64]
+	}
+	ctx := r.Context()
+	if _, err := s.db.Exec(ctx, `INSERT INTO world_env(id, enabled, weather, shift_sec, updated_by, updated_at)
+		VALUES (1,$1,$2,$3,$4,now()) ON CONFLICT (id) DO UPDATE SET enabled=$1, weather=$2, shift_sec=$3, updated_by=$4, updated_at=now()`,
+		req.Enabled, req.Weather, req.Shift, by); err != nil {
+		return err
+	}
+	log.Printf("trời trong game: bật=%v hiệu ứng=%d lệch=%ds (GM %s)", req.Enabled, req.Weather, req.Shift, by)
+	return writeJSON(w, http.StatusOK, map[string]any{"ok": true, "world_env": s.worldEnv(ctx)})
+}
+
 // POST /internal/game/heartbeat — 1 game server báo trạng thái; trả lệnh đang chờ (nếu có) + thông số game.
 func (s *server) handleInternalHeartbeat(w http.ResponseWriter, r *http.Request) error {
 	if err := s.requireService(r); err != nil {
@@ -188,7 +233,8 @@ func (s *server) handleInternalHeartbeat(w http.ResponseWriter, r *http.Request)
 		has = false
 	}
 	procs.Unlock()
-	resp := map[string]any{"ok": true, "settings": s.gameSettings(r.Context()), "event_overrides": s.eventOverrides(r.Context())}
+	resp := map[string]any{"ok": true, "settings": s.gameSettings(r.Context()), "event_overrides": s.eventOverrides(r.Context()),
+		"world_env": s.worldEnv(r.Context())}
 	if has {
 		resp["command"] = cmd
 	}
