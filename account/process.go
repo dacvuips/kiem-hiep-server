@@ -166,6 +166,67 @@ func (s *server) handleInternalEventOverride(w http.ResponseWriter, r *http.Requ
 	return writeJSON(w, http.StatusOK, map[string]any{"ok": true, "event_overrides": s.eventOverrides(ctx)})
 }
 
+// Giới hạn dùng / mở vật phẩm sự kiện năm GM đặt: item_id -> số lần. Lỗi đọc -> rỗng (game dùng "limit" trong data).
+func (s *server) eventUseLimits(ctx context.Context) map[string]int {
+	out := map[string]int{}
+	rows, err := s.db.Query(ctx, `SELECT item_id, max_uses FROM event_use_limits`)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var n int
+		if rows.Scan(&id, &n) == nil {
+			out[id] = n
+		}
+	}
+	return out
+}
+
+var eventItemIDPattern = regexp.MustCompile(`^[A-Za-z0-9_]{1,40}$`)
+
+// Khớp SeasonalEvents.LIMIT_MAX.
+const eventUseLimitMax = 100000
+
+// POST /internal/game/event-use-limit {item_id, limit, by} — game server ghi giới hạn GM (đã kiểm tài khoản GM);
+// limit < 0 -> xoá (về mặc định). Trả giới hạn mới của mọi vật phẩm.
+func (s *server) handleInternalEventUseLimit(w http.ResponseWriter, r *http.Request) error {
+	if err := s.requireService(r); err != nil {
+		return err
+	}
+	var req struct {
+		ItemID string `json:"item_id"`
+		Limit  int    `json:"limit"`
+		By     string `json:"by"`
+	}
+	if err := readJSON(r, &req); err != nil {
+		return err
+	}
+	if !eventItemIDPattern.MatchString(req.ItemID) || req.Limit > eventUseLimitMax {
+		return errBadRequest
+	}
+	ctx := r.Context()
+	by := req.By
+	if len(by) > 64 {
+		by = by[:64]
+	}
+	if req.Limit < 0 {
+		if _, err := s.db.Exec(ctx, `DELETE FROM event_use_limits WHERE item_id=$1`, req.ItemID); err != nil {
+			return err
+		}
+		log.Printf("giới hạn dùng %s: về mặc định (GM %s)", req.ItemID, by)
+	} else {
+		if _, err := s.db.Exec(ctx, `INSERT INTO event_use_limits(item_id, max_uses, updated_by, updated_at)
+			VALUES ($1,$2,$3,now()) ON CONFLICT (item_id) DO UPDATE SET max_uses=$2, updated_by=$3, updated_at=now()`,
+			req.ItemID, req.Limit, by); err != nil {
+			return err
+		}
+		log.Printf("giới hạn dùng %s: %d lần (GM %s)", req.ItemID, req.Limit, by)
+	}
+	return writeJSON(w, http.StatusOK, map[string]any{"ok": true, "event_use_limits": s.eventUseLimits(ctx)})
+}
+
 // Trời trong game GM chỉnh (bảng world_env). Lỗi đọc / chưa có dòng -> mặc định (bật, ngẫu nhiên, không lệch).
 func (s *server) worldEnv(ctx context.Context) map[string]any {
 	enabled, weather, shift := true, int64(-1), int64(0)
@@ -234,7 +295,7 @@ func (s *server) handleInternalHeartbeat(w http.ResponseWriter, r *http.Request)
 	}
 	procs.Unlock()
 	resp := map[string]any{"ok": true, "settings": s.gameSettings(r.Context()), "event_overrides": s.eventOverrides(r.Context()),
-		"world_env": s.worldEnv(r.Context())}
+		"event_use_limits": s.eventUseLimits(r.Context()), "world_env": s.worldEnv(r.Context())}
 	if has {
 		resp["command"] = cmd
 	}

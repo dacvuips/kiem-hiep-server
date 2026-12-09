@@ -134,6 +134,7 @@ func main() {
 	mux.HandleFunc("POST /internal/game/field", wrap(s.handleInternalField))
 	mux.HandleFunc("POST /internal/game/heartbeat", wrap(s.handleInternalHeartbeat))
 	mux.HandleFunc("POST /internal/game/event-override", wrap(s.handleInternalEventOverride))
+	mux.HandleFunc("POST /internal/game/event-use-limit", wrap(s.handleInternalEventUseLimit))
 	mux.HandleFunc("POST /internal/game/world-env", wrap(s.handleInternalWorldEnv))
 	mux.HandleFunc("POST /internal/game/gm-sanction", wrap(s.handleInternalGmSanction))
 	mux.HandleFunc("POST /internal/game/gm-log", wrap(s.handleInternalGmLog))
