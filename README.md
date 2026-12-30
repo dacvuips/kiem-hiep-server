@@ -100,12 +100,12 @@ Lỗi luôn có dạng `{"code": "...", "message": "..."}`. Client dựa vào `c
 | GET | `/v1/characters?server_id=N` | | Nhân vật của tài khoản trên máy chủ N (tối đa 4 ô) |
 | POST | `/v1/characters` | `server_id, slot, name, data` | Tên 2–16 ký tự (chữ có dấu, số, cách), không trùng trong máy chủ |
 | PUT | `/v1/characters/{id}` | `version, data` | Lưu tiến trình. Sai `version` (máy khác vừa lưu) thì trả `stale_save`. Không đổi được tên qua `data` |
-| DELETE | `/v1/characters/{id}` | `password` | Xóa mềm, phải nhập lại mật khẩu |
+| DELETE | `/v1/characters/{id}` | `email, password` | Xóa mềm, phải nhập lại email + mật khẩu (tài khoản Google chưa có mật khẩu: chỉ email). Sai thì `403 wrong_verify` |
 
 Phiên đăng nhập: `{access_token (15 phút), refresh_token (30 ngày), expires_in, account}`.
 
 Các mã lỗi: `bad_request`, `bad_username`, `bad_email`, `bad_password`, `password_is_username`, `username_taken`, `wrong_login`,
-`wrong_password`, `bad_code`, `bad_name`, `name_taken`, `slot_taken`, `too_many_characters`,
+`wrong_password`, `wrong_verify`, `bad_code`, `bad_name`, `name_taken`, `slot_taken`, `too_many_characters`,
 `character_not_found`, `google_disabled`, `google_expired`, `google_in_use`, `google_already_linked`, `google_failed`, `google_canceled`, `bad_server`, `maintenance`, `stale_save`, `data_too_large`, `banned`, `unauthorized`, `rate_limited`, `internal`.
 
 ## Bảo mật

@@ -324,7 +324,30 @@ func (s *server) handleSaveCharacter(w http.ResponseWriter, r *http.Request) err
 	return writeJSON(w, http.StatusOK, map[string]any{"version": newVersion, "updated_at": updated})
 }
 
-// DELETE /v1/characters/{id} {password} — xóa mềm (admin khôi phục được). Bắt nhập lại mật khẩu để tránh xóa nhầm / bị người khác xóa.
+// Dùng 403 (không phải 401): client coi 401 là hết phiên và sẽ làm mới token rồi gửi lại yêu cầu.
+var (
+	errDeleteVerify      = newErr(http.StatusForbidden, "wrong_verify", "Email hoặc mật khẩu không đúng")
+	errDeleteVerifyEmail = newErr(http.StatusForbidden, "wrong_verify", "Email không đúng")
+)
+
+// checkDeleteVerify: email phải khớp tài khoản (không phân biệt hoa thường) và mật khẩu phải đúng.
+// Tài khoản chỉ đăng nhập Google (chưa đặt mật khẩu) chỉ kiểm email.
+func (s *server) checkDeleteVerify(a accountRow, email, password string) error {
+	emailOK := a.Email != "" && strings.EqualFold(a.Email, strings.TrimSpace(email))
+	if a.PasswordHash == "" {
+		if !emailOK {
+			return errDeleteVerifyEmail
+		}
+		return nil
+	}
+	passwordOK, _ := s.keys.checkPassword(password, a.PasswordHash)
+	if !emailOK || !passwordOK {
+		return errDeleteVerify
+	}
+	return nil
+}
+
+// DELETE /v1/characters/{id} {email, password} — xóa mềm (admin khôi phục được). Bắt nhập lại email + mật khẩu để tránh xóa nhầm / bị người khác xóa.
 func (s *server) handleDeleteCharacter(w http.ResponseWriter, r *http.Request) error {
 	a, err := s.requireAccount(r)
 	if err != nil {
@@ -335,6 +358,7 @@ func (s *server) handleDeleteCharacter(w http.ResponseWriter, r *http.Request) e
 		return errBadRequest
 	}
 	var req struct {
+		Email    string `json:"email"`
 		Password string `json:"password"`
 	}
 	if err := readJSON(r, &req); err != nil {
@@ -343,10 +367,8 @@ func (s *server) handleDeleteCharacter(w http.ResponseWriter, r *http.Request) e
 	if !s.userRL.allow("delchar:" + a.Username) {
 		return errRateLimited
 	}
-	if a.PasswordHash != "" {
-		if ok, _ := s.keys.checkPassword(req.Password, a.PasswordHash); !ok {
-			return errWrongPassword
-		}
+	if err := s.checkDeleteVerify(a, req.Email, req.Password); err != nil {
+		return err
 	}
 	if busy, err := s.characterInAuction(r, id); err != nil {
 		return err

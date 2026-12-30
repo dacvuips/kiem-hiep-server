@@ -139,6 +139,8 @@ func main() {
 	mux.HandleFunc("POST /internal/game/gm-sanction", wrap(s.handleInternalGmSanction))
 	mux.HandleFunc("POST /internal/game/gm-log", wrap(s.handleInternalGmLog))
 	mux.HandleFunc("GET /internal/game/gm-log", wrap(s.handleInternalGmLogList))
+	mux.HandleFunc("GET /internal/game/gm-character", wrap(s.handleInternalGmCharacter))
+	mux.HandleFunc("GET /internal/game/gm-characters", wrap(s.handleInternalGmCharacterList))
 	mux.HandleFunc("GET /internal/game/guilds", wrap(s.handleInternalGuilds))
 	mux.HandleFunc("GET /internal/game/songjin_top", wrap(s.handleInternalSongjinTop))
 	mux.HandleFunc("PUT /internal/game/guilds", wrap(s.handleInternalSaveGuild))

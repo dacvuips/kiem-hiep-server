@@ -22,6 +22,7 @@ x-game-env: &game-env
   GAME_SERVER_ID: "1"
   GAME_PUBLIC_HOST: ${GAME_PUBLIC_HOST:-127.0.0.1}   # địa chỉ người chơi kết nối tới (báo qua /v1/battle, /v1/arena, /v1/field)
   GAME_DEV_TRUST_CLIENT: ${GAME_DEV_TRUST_CLIENT:-0}   # 1 = CHỈ máy dev (xem .env.example)
+  GAME_DAMAGE_BUDGET: ${GAME_DAMAGE_BUDGET:-1}   # 0 = chỉ ghi log sát thương vượt ngân sách, không cắt
 
 services:
   postgres:
