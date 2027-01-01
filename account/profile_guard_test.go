@@ -101,3 +101,16 @@ func TestGuardGoldNotIncrease(t *testing.T) {
 		t.Fatalf("tiền tăng phải trả bản cũ: %v", got["gold"])
 	}
 }
+
+// Thịt Sơn Trang (farm_meat) chỉ game server ghi: lưu HTTP không tự tăng, không tự thêm được.
+func TestGuardFarmMeat(t *testing.T) {
+	old := seenSave(map[string]any{"farm_meat": map[string]any{"produce_pork": 2.0}})
+	out := guardJSON(t, old, seenSave(map[string]any{"farm_meat": map[string]any{"produce_pork": 999.0}}))
+	if got := num(out["farm_meat"].(map[string]any)["produce_pork"]); got != 2 {
+		t.Fatalf("farm_meat = %v, muốn 2", got)
+	}
+	out = guardJSON(t, seenSave(nil), seenSave(map[string]any{"farm_meat": map[string]any{"produce_pork": 999.0}}))
+	if _, ok := out["farm_meat"]; ok {
+		t.Fatal("game không được tự thêm farm_meat")
+	}
+}
